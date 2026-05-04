@@ -124,6 +124,108 @@ services:
       retries: 5
       start_period: 30s
 
+  account-service:
+    build:
+      context: .
+      dockerfile: src/AccountService/Dockerfile
+    container_name: account-service
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__AccountsDatabase: Host=postgres-account;Port=5432;Database=account_db;Username=account_user;Password=account_pass
+      RabbitMQ__HostName: rabbitmq
+      RabbitMQ__UserName: guest
+      RabbitMQ__Password: guest
+    ports:
+      - "8080:8080"
+    networks:
+      - account-db-net
+      - broker-net
+      - observability-net
+    depends_on:
+      postgres-account:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/metrics || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  transaction-service:
+    build:
+      context: .
+      dockerfile: src/TransactionService/Dockerfile
+    container_name: transaction-service
+    environment:
+      ASPNETCORE_URLS: http://+:8081
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__TransactionsDatabase: Host=postgres-transaction;Port=5432;Database=transaction_db;Username=transaction_user;Password=transaction_pass
+      RabbitMQ__HostName: rabbitmq
+      RabbitMQ__UserName: guest
+      RabbitMQ__Password: guest
+      Messaging__FaultTolerance__Enabled: "true"
+      Messaging__FaultTolerance__ImmediateRetries: "2"
+      Messaging__FaultTolerance__BackoffRetries: "4"
+      Messaging__FaultTolerance__BackoffBaseSeconds: "1"
+    ports:
+      - "8081:8081"
+    networks:
+      - transaction-db-net
+      - broker-net
+      - observability-net
+    depends_on:
+      postgres-transaction:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      account-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/metrics || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: src/PaymentService/Dockerfile
+    container_name: payment-service
+    environment:
+      ASPNETCORE_URLS: http://+:8082
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__PaymentsDatabase: Host=postgres-payment;Port=5432;Database=payment_db;Username=payment_user;Password=payment_pass
+      RabbitMQ__HostName: rabbitmq
+      RabbitMQ__UserName: guest
+      RabbitMQ__Password: guest
+      Messaging__FaultTolerance__Enabled: "true"
+      Messaging__FaultTolerance__ImmediateRetries: "2"
+      Messaging__FaultTolerance__BackoffRetries: "4"
+      Messaging__FaultTolerance__BackoffBaseSeconds: "1"
+    ports:
+      - "8082:8082"
+    networks:
+      - payment-db-net
+      - broker-net
+      - observability-net
+    depends_on:
+      postgres-payment:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      account-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/metrics || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
 volumes:
   rabbitmq-data:
   rabbitmq-logs:
