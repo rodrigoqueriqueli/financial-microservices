@@ -32,7 +32,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - postgres-account-data:/var/lib/postgresql/data
+      - postgres-account-data:/var/lib/postgresql
     networks:
       - account-db-net
     healthcheck:
@@ -52,7 +52,7 @@ services:
     ports:
       - "5434:5432"
     volumes:
-      - postgres-transaction-data:/var/lib/postgresql/data
+      - postgres-transaction-data:/var/lib/postgresql
     networks:
       - transaction-db-net
     healthcheck:
@@ -72,7 +72,7 @@ services:
     ports:
       - "5435:5432"
     volumes:
-      - postgres-payment-data:/var/lib/postgresql/data
+      - postgres-payment-data:/var/lib/postgresql
     networks:
       - payment-db-net
     healthcheck:

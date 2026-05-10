@@ -9,6 +9,17 @@ using PaymentService.Infrastructure.Persistence;
 
 namespace PaymentService.Infrastructure.Messaging;
 
+/// <summary>
+/// Background service consumer for TransactionCreatedEvent messages from RabbitMQ.
+/// </summary>
+/// <remarks>
+/// This consumer listens to the transaction-created queue, processes incoming transaction creation events,
+/// creates corresponding Payment entities, and publishes PaymentProcessedEvent messages.
+/// 
+/// The consumer supports two modes controlled by the FEATURE_RABBITMQ_TOLERANCE environment variable:
+/// - Baseline (disabled): Simple fire-and-forget processing.
+/// - Protected (enabled): Includes immediate retries, exponential backoff, dead-letter queue routing, and idempotency tracking.
+/// </remarks>
 public sealed class TransactionCreatedConsumer : BackgroundService
 {
     private readonly IServiceProvider _serviceProvider;
@@ -17,6 +28,12 @@ public sealed class TransactionCreatedConsumer : BackgroundService
     private IConnection? _connection;
     private IModel? _channel;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="TransactionCreatedConsumer"/> class.
+    /// </summary>
+    /// <param name="serviceProvider">The service provider for resolving scoped services.</param>
+    /// <param name="connectionFactory">The RabbitMQ connection factory.</param>
+    /// <param name="logger">The logger instance.</param>
     public TransactionCreatedConsumer(IServiceProvider serviceProvider, RabbitMqConnectionFactory connectionFactory, ILogger<TransactionCreatedConsumer> logger)
     {
         _serviceProvider = serviceProvider;
@@ -24,6 +41,15 @@ public sealed class TransactionCreatedConsumer : BackgroundService
         _logger = logger;
     }
 
+    /// <summary>
+    /// Executes the consumer background task.
+    /// </summary>
+    /// <remarks>
+    /// This method establishes a connection to RabbitMQ, declares the necessary queues and exchanges,
+    /// and begins consuming messages from the transaction-created queue.
+    /// </remarks>
+    /// <param name="stoppingToken">The token to signal the service to stop.</param>
+    /// <returns>A task that completes when the consumer is stopped.</returns>
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _connection = _connectionFactory.CreateConnection();
@@ -141,6 +167,9 @@ public sealed class TransactionCreatedConsumer : BackgroundService
         return Task.Delay(Timeout.Infinite, stoppingToken);
     }
 
+    /// <summary>
+    /// Disposes the RabbitMQ connection and channel resources.
+    /// </summary>
     public override void Dispose()
     {
         _channel?.Dispose();
@@ -148,6 +177,18 @@ public sealed class TransactionCreatedConsumer : BackgroundService
         base.Dispose();
     }
 
+    /// <summary>
+    /// Processes a TransactionCreatedEvent message asynchronously.
+    /// </summary>
+    /// <remarks>
+    /// This method creates a new payment, tracks it as processed (for idempotency),
+    /// and publishes a PaymentProcessedEvent.
+    /// </remarks>
+    /// <param name="message">The transaction created event message.</param>
+    /// <param name="messageId">The unique identifier of the message for idempotency tracking.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="publisherResolver">A function to resolve the payment event publisher from a service scope.</param>
+    /// <returns>A task that completes when the message is processed.</returns>
     private async Task ProcessMessageAsync(
         TransactionCreatedEvent message,
         string messageId,
@@ -189,6 +230,15 @@ public sealed class TransactionCreatedConsumer : BackgroundService
         publisher.PublishPaymentProcessed(new PaymentProcessedEvent(payment.Id, payment.TransactionId, payment.Status, payment.ProcessedAt ?? DateTimeOffset.UtcNow));
     }
 
+    /// <summary>
+    /// Extracts or generates a message identifier for idempotency tracking.
+    /// </summary>
+    /// <remarks>
+    /// If the RabbitMQ message has a MessageId property, it is used.
+    /// Otherwise, a SHA256 hash of the message body is computed and used.
+    /// </remarks>
+    /// <param name="args">The delivery event arguments.</param>
+    /// <returns>A unique string identifier for the message.</returns>
     private static string GetMessageId(BasicDeliverEventArgs args)
     {
         if (!string.IsNullOrWhiteSpace(args.BasicProperties?.MessageId))
@@ -199,6 +249,12 @@ public sealed class TransactionCreatedConsumer : BackgroundService
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(args.Body.ToArray()));
     }
 
+    /// <summary>
+    /// Retrieves an integer value from an environment variable, with a fallback default.
+    /// </summary>
+    /// <param name="name">The environment variable name.</param>
+    /// <param name="defaultValue">The default value if the variable is not set or cannot be parsed.</param>
+    /// <returns>The parsed integer value, or the default value.</returns>
     private static int GetIntEnvironment(string name, int defaultValue)
     {
         var value = Environment.GetEnvironmentVariable(name);

@@ -7,7 +7,7 @@ COPY ["src/Contracts/Contracts.csproj", "src/Contracts/"]
 COPY ["src/AccountService/AccountService.csproj", "src/AccountService/"]
 
 # Restore dependencies
-RUN dotnet restore "FinancialSystem.sln"
+RUN dotnet restore "src/AccountService/AccountService.csproj"
 
 # Copy all source code
 COPY . .
@@ -21,6 +21,7 @@ RUN dotnet publish "src/AccountService/AccountService.csproj" -c Release -o /app
 
 # Runtime image
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+RUN apt-get update && apt-get install -y --no-install-recommends wget && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=publish /app/publish .
 EXPOSE 8080
