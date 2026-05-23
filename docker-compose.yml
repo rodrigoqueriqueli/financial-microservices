@@ -15,6 +15,7 @@ services:
       - rabbitmq-logs:/var/log/rabbitmq
     networks:
       - broker-net
+      - observability-net
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -123,6 +124,32 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  pgadmin:
+    image: dpage/pgadmin4:9
+    container_name: pgadmin-financial
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+    ports:
+      - "5051:80"
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+      - ./infra/pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - ./infra/pgadmin/pgpass:/pgpass:ro
+    networks:
+      - account-db-net
+      - transaction-db-net
+      - payment-db-net
+      - observability-net
+    depends_on:
+      postgres-account:
+        condition: service_healthy
+      postgres-transaction:
+        condition: service_healthy
+      postgres-payment:
+        condition: service_healthy
 
   account-service:
     build:
@@ -234,6 +261,7 @@ volumes:
   postgres-payment-data:
   prometheus-data:
   grafana-data:
+  pgadmin-data:
 
 networks:
   broker-net:

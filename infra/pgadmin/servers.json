@@ -1,0 +1,34 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "postgres-account",
+      "Group": "financial-microservices",
+      "Host": "postgres-account",
+      "Port": 5432,
+      "MaintenanceDB": "account_db",
+      "Username": "account_user",
+      "SSLMode": "prefer",
+      "PassFile": "/pgpass"
+    },
+    "2": {
+      "Name": "postgres-transaction",
+      "Group": "financial-microservices",
+      "Host": "postgres-transaction",
+      "Port": 5432,
+      "MaintenanceDB": "transaction_db",
+      "Username": "transaction_user",
+      "SSLMode": "prefer",
+      "PassFile": "/pgpass"
+    },
+    "3": {
+      "Name": "postgres-payment",
+      "Group": "financial-microservices",
+      "Host": "postgres-payment",
+      "Port": 5432,
+      "MaintenanceDB": "payment_db",
+      "Username": "payment_user",
+      "SSLMode": "prefer",
+      "PassFile": "/pgpass"
+    }
+  }
+}
