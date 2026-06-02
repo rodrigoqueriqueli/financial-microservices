@@ -10,6 +10,7 @@ builder.Services.AddDbContext<PaymentDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("PaymentsDatabase")));
 
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
+builder.Services.Configure<FaultToleranceOptions>(builder.Configuration.GetSection(FaultToleranceOptions.SectionName));
 builder.Services.AddSingleton<RabbitMqConnectionFactory>();
 builder.Services.AddSingleton<PaymentEventPublisher>();
 builder.Services.AddHostedService<TransactionCreatedConsumer>();

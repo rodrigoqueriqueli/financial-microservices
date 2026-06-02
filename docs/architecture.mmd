@@ -1,0 +1,104 @@
+---
+title: Arquitetura de Microsserviços — Sistema Financeiro
+---
+graph TB
+    %% ===== LOAD GENERATOR =====
+    LG["🔶 Load Generator<br/>(PowerShell)<br/>HTTP POST /accounts/{id}/debit"]
+
+    %% ===== DOCKER ENVIRONMENT =====
+    subgraph DOCKER["☁️ Ambiente Docker"]
+
+        %% ===== MICROSERVICES =====
+        subgraph SERVICES["Microsserviços (.NET 10)"]
+            subgraph AS["Serviço de Contas<br/>(port 8080)"]
+                AS_PUB[/"AccountEventPublisher"/]
+            end
+            subgraph TS["Serviço de Transações<br/>(port 8081)"]
+                TS_CON[\"AccountDebitedConsumer"\]
+                TS_PUB[/"TransactionEventPublisher"/]
+                TS_IDEM[("ProcessedMessages<br/>(Idempotência)")]
+            end
+            subgraph PS["Serviço de Pagamentos<br/>(port 8082)"]
+                PS_CON[\"TransactionCreatedConsumer"\]
+                PS_PUB[/"PaymentEventPublisher"/]
+                PS_IDEM[("ProcessedMessages<br/>(Idempotência)")]
+            end
+        end
+
+        %% ===== RABBITMQ =====
+        subgraph BROKER["RabbitMQ (Message Broker)"]
+            EX_ACC["accounts.exchange<br/>(Topic)"]
+            EX_TXN["transactions.exchange<br/>(Topic)"]
+            EX_PAY["payments.exchange<br/>(Topic)"]
+
+            subgraph DLQ["Dead Letter Queues"]
+                DLQ_ACC["transaction-service<br/>.account-debited.dlq"]
+                DLQ_TXN["payment-service<br/>.transaction-created.dlq"]
+            end
+        end
+
+        %% ===== DATABASES =====
+        subgraph DBS["Database per Service (PostgreSQL 18)"]
+            DB_ACC[("account_db")]
+            DB_TXN[("transaction_db")]
+            DB_PAY[("payment_db")]
+        end
+
+        %% ===== FAULT TOLERANCE =====
+        subgraph FT["Fault Tolerance"]
+            RETRY["Immediate Retries (2x)<br/>+ Backoff Exponencial (4x)"]
+        end
+
+    end
+
+    %% ===== OBSERVABILITY =====
+    subgraph OBS["✨ Observabilidade"]
+        PROM["🔥 Prometheus<br/>(v3.10.0)"]
+        GRAF["📊 Grafana<br/>(v12.0.0)"]
+    end
+
+    %% ===== CONNECTIONS: Load Generator =====
+    LG -->|"HTTP POST<br/>/accounts/{id}/debit"| AS
+
+    %% ===== CONNECTIONS: Event Flow =====
+    AS_PUB -->|"publish<br/>AccountDebitedEvent"| EX_ACC
+    EX_ACC -->|"routing: account.debited"| TS_CON
+    TS_CON --> TS_IDEM
+    TS_PUB -->|"publish<br/>TransactionCreatedEvent"| EX_TXN
+    EX_TXN -->|"routing: transaction.created"| PS_CON
+    PS_CON --> PS_IDEM
+    PS_PUB -->|"publish<br/>PaymentProcessedEvent"| EX_PAY
+
+    %% ===== CONNECTIONS: Dead Letter =====
+    TS_CON -.->|"após retries<br/>exauridos"| DLQ_ACC
+    PS_CON -.->|"após retries<br/>exauridos"| DLQ_TXN
+
+    %% ===== CONNECTIONS: Fault Tolerance =====
+    RETRY -.-> TS_CON
+    RETRY -.-> PS_CON
+
+    %% ===== CONNECTIONS: Database =====
+    AS -->|"EF Core"| DB_ACC
+    TS -->|"EF Core"| DB_TXN
+    PS -->|"EF Core"| DB_PAY
+
+    %% ===== CONNECTIONS: Observability =====
+    PROM -->|"scrape /metrics<br/>a cada 5s"| AS
+    PROM -->|"scrape /metrics<br/>a cada 5s"| TS
+    PROM -->|"scrape /metrics<br/>a cada 5s"| PS
+    GRAF -->|"query"| PROM
+
+    %% ===== STYLES =====
+    classDef service fill:#e3f2fd,stroke:#1565c0,stroke-width:2px
+    classDef broker fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    classDef db fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+    classDef obs fill:#fce4ec,stroke:#880e4f,stroke-width:2px
+    classDef dlq fill:#ffebee,stroke:#c62828,stroke-width:1px,stroke-dasharray: 5 5
+    classDef ft fill:#f3e5f5,stroke:#6a1b9a,stroke-width:1px
+
+    class AS,TS,PS service
+    class EX_ACC,EX_TXN,EX_PAY broker
+    class DB_ACC,DB_TXN,DB_PAY db
+    class PROM,GRAF obs
+    class DLQ_ACC,DLQ_TXN dlq
+    class RETRY ft

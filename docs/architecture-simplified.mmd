@@ -1,0 +1,43 @@
+---
+title: Arquitetura de Microsserviços — Sistema Financeiro
+---
+graph LR
+    %% ===== LOAD GENERATOR =====
+    LG[Load Generator<br/>PowerShell]
+
+    %% ===== MICROSERVICES =====
+    AS[Serviço de Contas<br/>.NET 10]
+    TS[Serviço de Transações<br/>.NET 10]
+    PS[Serviço de Pagamentos<br/>.NET 10]
+
+    %% ===== MESSAGE BROKER =====
+    RMQ{{RabbitMQ<br/>Message Broker}}
+
+    %% ===== DATABASES =====
+    DB_A[(account_db<br/>PostgreSQL)]
+    DB_T[(transaction_db<br/>PostgreSQL)]
+    DB_P[(payment_db<br/>PostgreSQL)]
+
+    %% ===== OBSERVABILITY =====
+    PROM[Prometheus]
+    GRAF[Grafana]
+
+    %% ===== FLOW =====
+    LG -->|"HTTP POST /accounts/{id}/debit"| AS
+
+    AS -->|"publish AccountDebitedEvent"| RMQ
+    RMQ -->|"consume AccountDebitedEvent"| TS
+    TS -->|"publish TransactionCreatedEvent"| RMQ
+    RMQ -->|"consume TransactionCreatedEvent"| PS
+    PS -->|"publish PaymentProcessedEvent"| RMQ
+
+    %% ===== DATABASE CONNECTIONS =====
+    AS --- DB_A
+    TS --- DB_T
+    PS --- DB_P
+
+    %% ===== OBSERVABILITY CONNECTIONS =====
+    PROM -.->|"scrape metrics"| AS
+    PROM -.->|"scrape metrics"| TS
+    PROM -.->|"scrape metrics"| PS
+    GRAF -.->|"query"| PROM

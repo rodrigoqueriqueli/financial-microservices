@@ -1,0 +1,50 @@
+// Arquitetura de Microsserviços — Sistema Financeiro
+
+Load Generator [icon: terminal, color: orange] {
+  PowerShell Script
+}
+
+Docker Environment [icon: cloud, color: blue] {
+  Microsserviços (.NET 10) [icon: dotnet, color: blue] {
+    Serviço de Contas [icon: server, color: blue]
+    Serviço de Transações [icon: server, color: blue]
+    Serviço de Pagamentos [icon: server, color: blue]
+  }
+
+  RabbitMQ [icon: rabbitmq, color: orange] {
+    Message Broker
+  }
+
+  Database per Service (PostgreSQL) [icon: database, color: green] {
+    account_db [icon: postgresql, color: green]
+    transaction_db [icon: postgresql, color: green]
+    payment_db [icon: postgresql, color: green]
+  }
+}
+
+Observabilidade [icon: monitor, color: pink] {
+  Prometheus [icon: prometheus, color: red]
+  Grafana [icon: grafana, color: yellow]
+}
+
+// Connections
+
+// Event flow (sequência numerada)
+Load Generator > Serviço de Contas: 1. HTTP POST /accounts/{id}/debit
+Serviço de Contas > RabbitMQ: 2. publish AccountDebitedEvent
+RabbitMQ > Serviço de Transações: 3. consume AccountDebitedEvent
+Serviço de Transações > RabbitMQ: 4. publish TransactionCreatedEvent
+RabbitMQ > Serviço de Pagamentos: 5. consume TransactionCreatedEvent
+Serviço de Pagamentos > RabbitMQ: 6. publish PaymentProcessedEvent
+RabbitMQ > Serviço de Transações: 7. consume PaymentProcessedEvent (status → Completed)
+
+// Database connections
+Serviço de Contas > account_db
+Serviço de Transações > transaction_db
+Serviço de Pagamentos > payment_db
+
+// Observability
+Prometheus > Serviço de Contas: scrape metrics {style.stroke: dash}
+Prometheus > Serviço de Transações: scrape metrics {style.stroke: dash}
+Prometheus > Serviço de Pagamentos: scrape metrics {style.stroke: dash}
+Grafana > Prometheus: query {style.stroke: dash}

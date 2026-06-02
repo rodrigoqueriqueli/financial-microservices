@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Contracts.Events;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using TransactionService.Infrastructure.Monitoring;
@@ -16,7 +17,7 @@ namespace TransactionService.Infrastructure.Messaging;
 /// This consumer listens to the account-debited queue, processes incoming account debit events,
 /// creates corresponding Transaction entities, and publishes TransactionCreatedEvent messages.
 /// 
-/// The consumer supports two modes controlled by the FEATURE_RABBITMQ_TOLERANCE environment variable:
+/// The consumer supports two modes controlled by the Messaging:FaultTolerance:Enabled configuration:
 /// - Baseline (disabled): Simple fire-and-forget processing.
 /// - Protected (enabled): Includes immediate retries, exponential backoff, dead-letter queue routing, and idempotency tracking.
 /// </remarks>
@@ -25,6 +26,7 @@ public sealed class AccountDebitedConsumer : BackgroundService
     private readonly IServiceProvider _serviceProvider;
     private readonly RabbitMqConnectionFactory _connectionFactory;
     private readonly ILogger<AccountDebitedConsumer> _logger;
+    private readonly FaultToleranceOptions _faultTolerance;
     private IConnection? _connection;
     private IModel? _channel;
 
@@ -34,11 +36,17 @@ public sealed class AccountDebitedConsumer : BackgroundService
     /// <param name="serviceProvider">The service provider for resolving scoped services.</param>
     /// <param name="connectionFactory">The RabbitMQ connection factory.</param>
     /// <param name="logger">The logger instance.</param>
-    public AccountDebitedConsumer(IServiceProvider serviceProvider, RabbitMqConnectionFactory connectionFactory, ILogger<AccountDebitedConsumer> logger)
+    /// <param name="faultToleranceOptions">The fault tolerance configuration options.</param>
+    public AccountDebitedConsumer(
+        IServiceProvider serviceProvider,
+        RabbitMqConnectionFactory connectionFactory,
+        ILogger<AccountDebitedConsumer> logger,
+        IOptions<FaultToleranceOptions> faultToleranceOptions)
     {
         _serviceProvider = serviceProvider;
         _connectionFactory = connectionFactory;
         _logger = logger;
+        _faultTolerance = faultToleranceOptions.Value;
     }
 
     /// <summary>
@@ -82,12 +90,7 @@ public sealed class AccountDebitedConsumer : BackgroundService
                 return;
             }
 
-            var isEnabled = string.Equals(
-                Environment.GetEnvironmentVariable("FEATURE_RABBITMQ_TOLERANCE"),
-                "true",
-                StringComparison.OrdinalIgnoreCase);
-
-            if (!isEnabled)
+            if (!_faultTolerance.Enabled)
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 await ProcessMessageAsync(message, messageId, stoppingToken, scope =>
@@ -98,9 +101,9 @@ public sealed class AccountDebitedConsumer : BackgroundService
                 return;
             }
 
-            var immediateRetries = GetIntEnvironment("RABBITMQ_IMMEDIATE_RETRIES", 2);
-            var backoffRetries = GetIntEnvironment("RABBITMQ_BACKOFF_RETRIES", 4);
-            var backoffBaseSeconds = GetIntEnvironment("RABBITMQ_BACKOFF_BASE_SECONDS", 1);
+            var immediateRetries = _faultTolerance.ImmediateRetries;
+            var backoffRetries = _faultTolerance.BackoffRetries;
+            var backoffBaseSeconds = _faultTolerance.BackoffBaseSeconds;
 
             var attempt = 0;
             var totalAttempts = immediateRetries + backoffRetries + 1;
@@ -249,17 +252,5 @@ public sealed class AccountDebitedConsumer : BackgroundService
         }
 
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(args.Body.ToArray()));
-    }
-
-    /// <summary>
-    /// Retrieves an integer value from an environment variable, with a fallback default.
-    /// </summary>
-    /// <param name="name">The environment variable name.</param>
-    /// <param name="defaultValue">The default value if the variable is not set or cannot be parsed.</param>
-    /// <returns>The parsed integer value, or the default value.</returns>
-    private static int GetIntEnvironment(string name, int defaultValue)
-    {
-        var value = Environment.GetEnvironmentVariable(name);
-        return int.TryParse(value, out var parsed) ? parsed : defaultValue;
     }
 }

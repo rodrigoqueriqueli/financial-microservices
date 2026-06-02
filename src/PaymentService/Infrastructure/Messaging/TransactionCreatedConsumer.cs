@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Contracts.Events;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using PaymentService.Infrastructure.Monitoring;
@@ -16,7 +17,7 @@ namespace PaymentService.Infrastructure.Messaging;
 /// This consumer listens to the transaction-created queue, processes incoming transaction creation events,
 /// creates corresponding Payment entities, and publishes PaymentProcessedEvent messages.
 /// 
-/// The consumer supports two modes controlled by the FEATURE_RABBITMQ_TOLERANCE environment variable:
+/// The consumer supports two modes controlled by the Messaging:FaultTolerance:Enabled configuration:
 /// - Baseline (disabled): Simple fire-and-forget processing.
 /// - Protected (enabled): Includes immediate retries, exponential backoff, dead-letter queue routing, and idempotency tracking.
 /// </remarks>
@@ -25,6 +26,7 @@ public sealed class TransactionCreatedConsumer : BackgroundService
     private readonly IServiceProvider _serviceProvider;
     private readonly RabbitMqConnectionFactory _connectionFactory;
     private readonly ILogger<TransactionCreatedConsumer> _logger;
+    private readonly FaultToleranceOptions _faultTolerance;
     private IConnection? _connection;
     private IModel? _channel;
 
@@ -34,22 +36,22 @@ public sealed class TransactionCreatedConsumer : BackgroundService
     /// <param name="serviceProvider">The service provider for resolving scoped services.</param>
     /// <param name="connectionFactory">The RabbitMQ connection factory.</param>
     /// <param name="logger">The logger instance.</param>
-    public TransactionCreatedConsumer(IServiceProvider serviceProvider, RabbitMqConnectionFactory connectionFactory, ILogger<TransactionCreatedConsumer> logger)
+    /// <param name="faultToleranceOptions">The fault tolerance configuration options.</param>
+    public TransactionCreatedConsumer(
+        IServiceProvider serviceProvider,
+        RabbitMqConnectionFactory connectionFactory,
+        ILogger<TransactionCreatedConsumer> logger,
+        IOptions<FaultToleranceOptions> faultToleranceOptions)
     {
         _serviceProvider = serviceProvider;
         _connectionFactory = connectionFactory;
         _logger = logger;
+        _faultTolerance = faultToleranceOptions.Value;
     }
 
     /// <summary>
     /// Executes the consumer background task.
     /// </summary>
-    /// <remarks>
-    /// This method establishes a connection to RabbitMQ, declares the necessary queues and exchanges,
-    /// and begins consuming messages from the transaction-created queue.
-    /// </remarks>
-    /// <param name="stoppingToken">The token to signal the service to stop.</param>
-    /// <returns>A task that completes when the consumer is stopped.</returns>
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _connection = _connectionFactory.CreateConnection();
@@ -82,12 +84,7 @@ public sealed class TransactionCreatedConsumer : BackgroundService
                 return;
             }
 
-            var isEnabled = string.Equals(
-                Environment.GetEnvironmentVariable("FEATURE_RABBITMQ_TOLERANCE"),
-                "true",
-                StringComparison.OrdinalIgnoreCase);
-
-            if (!isEnabled)
+            if (!_faultTolerance.Enabled)
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 await ProcessMessageAsync(message, messageId, stoppingToken, scope =>
@@ -98,9 +95,9 @@ public sealed class TransactionCreatedConsumer : BackgroundService
                 return;
             }
 
-            var immediateRetries = GetIntEnvironment("RABBITMQ_IMMEDIATE_RETRIES", 2);
-            var backoffRetries = GetIntEnvironment("RABBITMQ_BACKOFF_RETRIES", 4);
-            var backoffBaseSeconds = GetIntEnvironment("RABBITMQ_BACKOFF_BASE_SECONDS", 1);
+            var immediateRetries = _faultTolerance.ImmediateRetries;
+            var backoffRetries = _faultTolerance.BackoffRetries;
+            var backoffBaseSeconds = _faultTolerance.BackoffBaseSeconds;
 
             var attempt = 0;
             var totalAttempts = immediateRetries + backoffRetries + 1;
@@ -180,15 +177,6 @@ public sealed class TransactionCreatedConsumer : BackgroundService
     /// <summary>
     /// Processes a TransactionCreatedEvent message asynchronously.
     /// </summary>
-    /// <remarks>
-    /// This method creates a new payment, tracks it as processed (for idempotency),
-    /// and publishes a PaymentProcessedEvent.
-    /// </remarks>
-    /// <param name="message">The transaction created event message.</param>
-    /// <param name="messageId">The unique identifier of the message for idempotency tracking.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <param name="publisherResolver">A function to resolve the payment event publisher from a service scope.</param>
-    /// <returns>A task that completes when the message is processed.</returns>
     private async Task ProcessMessageAsync(
         TransactionCreatedEvent message,
         string messageId,
@@ -233,12 +221,6 @@ public sealed class TransactionCreatedConsumer : BackgroundService
     /// <summary>
     /// Extracts or generates a message identifier for idempotency tracking.
     /// </summary>
-    /// <remarks>
-    /// If the RabbitMQ message has a MessageId property, it is used.
-    /// Otherwise, a SHA256 hash of the message body is computed and used.
-    /// </remarks>
-    /// <param name="args">The delivery event arguments.</param>
-    /// <returns>A unique string identifier for the message.</returns>
     private static string GetMessageId(BasicDeliverEventArgs args)
     {
         if (!string.IsNullOrWhiteSpace(args.BasicProperties?.MessageId))
@@ -247,17 +229,5 @@ public sealed class TransactionCreatedConsumer : BackgroundService
         }
 
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(args.Body.ToArray()));
-    }
-
-    /// <summary>
-    /// Retrieves an integer value from an environment variable, with a fallback default.
-    /// </summary>
-    /// <param name="name">The environment variable name.</param>
-    /// <param name="defaultValue">The default value if the variable is not set or cannot be parsed.</param>
-    /// <returns>The parsed integer value, or the default value.</returns>
-    private static int GetIntEnvironment(string name, int defaultValue)
-    {
-        var value = Environment.GetEnvironmentVariable(name);
-        return int.TryParse(value, out var parsed) ? parsed : defaultValue;
     }
 }

@@ -10,9 +10,11 @@ builder.Services.AddDbContext<TransactionDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("TransactionsDatabase")));
 
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
+builder.Services.Configure<FaultToleranceOptions>(builder.Configuration.GetSection(FaultToleranceOptions.SectionName));
 builder.Services.AddSingleton<RabbitMqConnectionFactory>();
 builder.Services.AddSingleton<TransactionEventPublisher>();
 builder.Services.AddHostedService<AccountDebitedConsumer>();
+builder.Services.AddHostedService<PaymentProcessedConsumer>();
 
 var app = builder.Build();
 
