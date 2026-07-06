@@ -1,0 +1,32 @@
+---
+title: Diagrama de Atividades — Metodologia do Experimento de Resiliência
+---
+graph TD
+    %% Linha 1
+    Start(( )):::startEnd --> A
+    A["`**1 – Configuração do ambiente**
+    Docker, .NET 10, RabbitMQ`"] --> B["`**2 – Implementação da linha de base**
+    Sem tolerância a falhas`"]
+    B --> C
+
+    %% Linha 2
+    C["`**3 – Implementação dos mecanismos**
+    Retry, backoff exponencial, DLQ`"] --> D["`**4 – Engenharia do caos**
+    Injeção controlada de falhas`"]
+    D --> E
+
+    %% Linha 3
+    E["`**5 – Coleta de métricas**
+    Prometheus e Grafana`"] --> F{Dados suficientes?}
+    F -->|Sim| G["`**6 – Análise comparativa**
+    Disponibilidade e confiabilidade`"] --> End(( )):::startEnd
+    F -->|Não| D
+
+    %% Forçar alinhamento horizontal com rank
+    A ~~~ B
+    C ~~~ D
+    E ~~~ F ~~~ G
+
+    %% Estilos
+    classDef startEnd fill:#000,stroke:#000,color:#000
+    classDef default fill:#e8f4fd,stroke:#2196F3,color:#1a1a1a

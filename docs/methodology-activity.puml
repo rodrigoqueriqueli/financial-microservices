@@ -1,0 +1,35 @@
+@startuml
+skinparam activityFontSize 11
+skinparam defaultFontSize 10
+skinparam padding 2
+skinparam ActivityDiamondFontSize 10
+
+title Metodologia do Experimento de Resiliência
+
+start
+
+:1 – Configuração do ambiente
+(Docker, .NET 10, RabbitMQ, PostgreSQL);
+
+:2 – Implementação da linha de base
+(sem tolerância a falhas);
+
+:3 – Implementação dos mecanismos
+(Retry, backoff exponencial, DLQ);
+
+repeat
+  :4 – Engenharia do caos
+  (injeção controlada de falhas);
+
+  :5 – Coleta de métricas
+  (Prometheus e Grafana);
+
+repeat while (Dados suficientes?) is (Não)
+->Sim;
+
+:6 – Análise comparativa
+(disponibilidade e confiabilidade);
+
+stop
+
+@enduml

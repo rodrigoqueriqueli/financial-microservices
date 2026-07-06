@@ -1,7 +1,7 @@
 ---
 title: Arquitetura de Microsserviços — Sistema Financeiro
 ---
-graph LR
+graph TD
     %% ===== LOAD GENERATOR =====
     LG[Load Generator<br/>PowerShell]
 
@@ -22,14 +22,14 @@ graph LR
     PROM[Prometheus]
     GRAF[Grafana]
 
-    %% ===== FLOW =====
-    LG -->|"HTTP POST /accounts/{id}/debit"| AS
-
-    AS -->|"publish AccountDebitedEvent"| RMQ
-    RMQ -->|"consume AccountDebitedEvent"| TS
-    TS -->|"publish TransactionCreatedEvent"| RMQ
-    RMQ -->|"consume TransactionCreatedEvent"| PS
-    PS -->|"publish PaymentProcessedEvent"| RMQ
+    %% ===== EVENT FLOW (numbered) =====
+    LG -->|"1. HTTP POST /accounts/{id}/debit"| AS
+    AS -->|"2. publish AccountDebitedEvent"| RMQ
+    RMQ -->|"3. consume AccountDebitedEvent"| TS
+    TS -->|"4. publish TransactionCreatedEvent"| RMQ
+    RMQ -->|"5. consume TransactionCreatedEvent"| PS
+    PS -->|"6. publish PaymentProcessedEvent"| RMQ
+    RMQ -->|"7. consume PaymentProcessedEvent"| TS
 
     %% ===== DATABASE CONNECTIONS =====
     AS --- DB_A

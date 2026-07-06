@@ -1,0 +1,60 @@
+// Diagrama de Atividades — Metodologia do Experimento de Resiliência
+// Tipo no Eraser: Flowchart (simula UML Activity Diagram)
+
+direction: down
+
+// Nó inicial (círculo preenchido UML)
+Início [shape: circle, color: black]
+
+// Atividades
+Configuração do ambiente [shape: rectangle, color: blue] {
+  Docker, .NET 10, RabbitMQ
+  PostgreSQL, Prometheus, Grafana
+}
+
+Implementação da linha de base [shape: rectangle, color: blue] {
+  Sistema sem tolerância a falhas
+  Baseline para comparação
+}
+
+Implementação dos mecanismos [shape: rectangle, color: blue] {
+  Retry com backoff exponencial
+  Dead Letter Queue (DLQ)
+  Circuit Breaker
+}
+
+Engenharia do caos [shape: rectangle, color: orange] {
+  Injeção controlada de falhas
+  Latência, queda de consumer
+  Falha de banco, perda de mensagem
+}
+
+Coleta de métricas [shape: rectangle, color: green] {
+  Prometheus scraping
+  Dashboards Grafana
+  Taxa de sucesso, latência P95/P99
+}
+
+// Decisão (losango UML)
+Dados suficientes? [shape: diamond, color: orange]
+
+// Atividade final
+Análise comparativa [shape: rectangle, color: purple] {
+  Disponibilidade e confiabilidade
+  Comparação baseline vs resiliente
+  Relatório de resultados
+}
+
+// Nó final (círculo preenchido UML)
+Fim [shape: circle, color: black]
+
+// Fluxo de controle
+Início > Configuração do ambiente
+Configuração do ambiente > Implementação da linha de base
+Implementação da linha de base > Implementação dos mecanismos
+Implementação dos mecanismos > Engenharia do caos
+Engenharia do caos > Coleta de métricas
+Coleta de métricas > Dados suficientes?
+Dados suficientes? > Análise comparativa: [Sim]
+Dados suficientes? > Engenharia do caos: [Não] Ajustar cenários
+Análise comparativa > Fim
