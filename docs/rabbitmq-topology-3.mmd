@@ -1,0 +1,84 @@
+%%{init: {
+  'theme': 'base',
+  'themeVariables': {
+    'fontSize': '54px',
+    'fontFamily': 'arial,sans-serif',
+    'primaryBorderColor': '#000000',
+    'lineColor': '#000000',
+    'primaryTextColor': '#000000',
+    'primaryColor': '#ffffff',
+    'secondaryColor': '#ffffff',
+    'tertiaryColor': '#ffffff',
+    'background': '#ffffff',
+    'mainBkg': '#ffffff',
+    'nodeBorder': '#000000',
+    'clusterBkg': '#ffffff',
+    'clusterBorder': '#000000',
+    'edgeLabelBackground': '#ffffff',
+    'noteBkgColor': '#ffffff'
+  },
+  'flowchart': {
+    'nodeSpacing': 80,
+    'rankSpacing': 100,
+    'padding': 40,
+    'htmlLabels': true,
+    'wrappingWidth': 600
+  }
+}}%%
+flowchart TB
+
+    %% ═══ LINHA 1: Publisher → Exchange ═══
+
+    subgraph ROW1[" "]
+        direction LR
+        PUB3["<b>PaymentService</b><br/>PaymentEventPublisher"]
+        EX3(["<b>payments.exchange</b><br/>type: topic<br/>durable: true"])
+        PUB3 -- "publish<br/>rk: payment.processed" --> EX3
+    end
+
+    %% ═══ LINHA 2: Fila principal ═══
+
+    subgraph ROW2[" "]
+        direction LR
+        Q3["<b>transaction-service.payment-processed</b><br/>────────────────────────────<br/>x-dead-letter-exchange:<br/>transaction-service.payment.dlx<br/>x-dead-letter-routing-key:<br/>payment.processed.dlq<br/>────────────────────────────<br/>durable: true · autoAck: false"]
+    end
+
+    %% ═══ LINHA 3: Consumer ═══
+
+    subgraph ROW3[" "]
+        direction LR
+        CON3["<b>TransactionService</b><br/>PaymentProcessedConsumer"]
+    end
+
+    %% ═══ LINHA 4: DLX → DLQ ═══
+
+    subgraph ROW4[" "]
+        direction LR
+        DLX3(["<b>transaction-service.payment.dlx</b><br/>type: direct<br/>durable: true"])
+        DLQ3["<b>transaction-service</b><br/><b>.payment-processed.dlq</b><br/>durable: true"]
+        DLX3 -- "bind<br/>rk: payment.processed.dlq" --> DLQ3
+    end
+
+    %% ═══ CONEXÕES ENTRE LINHAS ═══
+
+    EX3 -- "bind<br/>rk: payment.processed" --> Q3
+    Q3 -- "BasicConsume" --> CON3
+    Q3 -. "BasicReject<br/>requeue: false" .-> DLX3
+
+    %% ═══ ESTILOS ═══
+
+    classDef exchange fill:#fff3e0,stroke:#000000,stroke-width:3px,color:#000
+    classDef queue fill:#e3f2fd,stroke:#000000,stroke-width:3px,color:#000
+    classDef dlxNode fill:#fce4ec,stroke:#000000,stroke-width:3px,color:#000
+    classDef dlqNode fill:#ffebee,stroke:#000000,stroke-width:3px,stroke-dasharray:5 5,color:#000
+    classDef publisher fill:#e8f5e9,stroke:#000000,stroke-width:3px,color:#000
+    classDef consumer fill:#e3f2fd,stroke:#000000,stroke-width:3px,color:#000
+    classDef rowStyle fill:#ffffff,stroke:none,color:#000
+
+    class EX3 exchange
+    class Q3 queue
+    class DLX3 dlxNode
+    class DLQ3 dlqNode
+    class PUB3 publisher
+    class CON3 consumer
+    class ROW1,ROW2,ROW3,ROW4 rowStyle

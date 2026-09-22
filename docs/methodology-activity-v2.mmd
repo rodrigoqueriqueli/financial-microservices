@@ -1,0 +1,35 @@
+
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "18px"}} }%%
+graph LR
+    %% ── Coluna Esquerda: Preparação ──
+    subgraph Preparação
+        direction TB
+        Start([Início]):::startEnd --> A["`**1 – Configuração do ambiente**
+        Docker, .NET 10, RabbitMQ`"]
+        A --> B["`**2 – Implementação da linha de base**
+        Sem tolerância a falhas`"]
+        B --> C["`**3 – Implementação dos mecanismos**
+        Retry, backoff exponencial, DLQ`"]
+    end
+
+    %% ── Coluna Direita: Experimentação ──
+    subgraph Experimentação
+        direction TB
+        D["`**4 – Engenharia do caos**
+        Injeção controlada de falhas`"] --> E["`**5 – Coleta de métricas**
+        Prometheus e Grafana`"]
+        E --> F{Dados suficientes?}
+        F -->|Não| D
+        F -->|Sim| G["`**6 – Análise comparativa**
+        Disponibilidade e confiabilidade`"]
+        G --> End([Fim]):::startEnd
+    end
+
+    %% ── Conexão entre colunas ──
+    C --> D
+
+    %% Estilos
+    classDef startEnd fill:#e8f4fd,stroke:#2196F3,color:#1a1a1a
+    classDef default fill:#e8f4fd,stroke:#2196F3,color:#1a1a1a
+    style Preparação fill:none,stroke:#90CAF9,stroke-width:2px,rx:12
+    style Experimentação fill:none,stroke:#90CAF9,stroke-width:2px,rx:12

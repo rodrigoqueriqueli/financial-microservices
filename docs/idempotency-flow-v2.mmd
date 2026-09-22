@@ -1,0 +1,39 @@
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "18px"}} }%%
+flowchart LR
+    subgraph COL1 ["1 — Recepção e Verificação"]
+        direction TB
+        A([Evento chega via RabbitMQ]) --> B{Header contém\nMessageId?}
+        B -->|Sim| C[messageId =\nBasicProperties.MessageId]
+        B -->|Não| D[messageId = SHA-256 Body]
+        C --> E
+        D --> E
+        E{{Consulta tabela\nProcessedMessages\nWHERE MessageId = ?}}
+        E --> F{Registro\nencontrado?}
+        F -->|Sim| G[Descarta mensagem\nLog: ignored idempotent]
+    end
+
+    subgraph COL2 ["2 — Processamento Atômico"]
+        direction TB
+        H[Inicia transação atômica] --> I[INSERT entidade de negócio\nTransaction ou Payment]
+        I --> J[INSERT ProcessedMessage\nId, MessageId, ProcessedAt]
+        J --> K[COMMIT]
+        K --> L([Evento processado com\nsucesso])
+    end
+
+    F -->|Não| H
+
+    style A fill:#f0f0f0,stroke:#333,color:#000
+    style B fill:#fff9c4,stroke:#333,color:#000
+    style C fill:#e8eaf6,stroke:#333,color:#000
+    style D fill:#e8eaf6,stroke:#333,color:#000
+    style E fill:#fff176,stroke:#333,color:#000
+    style F fill:#fff9c4,stroke:#333,color:#000
+    style G fill:#ffcdd2,stroke:#d32f2f,color:#000
+    style H fill:#f0f0f0,stroke:#333,color:#000
+    style I fill:#f0f0f0,stroke:#333,color:#000
+    style J fill:#ce93d8,stroke:#7b1fa2,color:#000
+    style K fill:#f0f0f0,stroke:#333,color:#000
+    style L fill:#c8e6c9,stroke:#388e3c,color:#000
+
+    style COL1 fill:#fafafa,stroke:#999,color:#000
+    style COL2 fill:#fafafa,stroke:#999,color:#000

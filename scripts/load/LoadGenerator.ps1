@@ -1,5 +1,5 @@
 param(
-    [string]$BaseUrl = "http://localhost:5000",
+    [string]$BaseUrl = "http://localhost:8080",
     [int]$TransactionsPerSecond = 5,
     [int]$DurationSeconds = 60,
     [decimal]$Amount = 10,

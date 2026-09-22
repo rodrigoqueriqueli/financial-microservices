@@ -1,5 +1,5 @@
 param(
-    [string]$BaseUrl = "http://localhost:5000",
+    [string]$BaseUrl = "http://localhost:8080",
     [int]$TransactionsPerSecond = 5,
     [int]$LoadDurationSeconds = 120,
     [int]$InjectAfterSeconds = 20,
@@ -15,10 +15,12 @@ $start = Get-Date
 "timestamp,event" | Out-File -FilePath $LogFile -Encoding utf8
 "$start,experiment-start" | Add-Content -Path $LogFile
 
+$LoadGeneratorPath = Resolve-Path "$PSScriptRoot/../load/LoadGenerator.ps1"
+
 $loadJob = Start-Job -ScriptBlock {
-    param($baseUrl, $tps, $duration)
-    & "$PSScriptRoot/../load/LoadGenerator.ps1" -BaseUrl $baseUrl -TransactionsPerSecond $tps -DurationSeconds $duration
-} -ArgumentList $BaseUrl, $TransactionsPerSecond, $LoadDurationSeconds
+    param($baseUrl, $tps, $duration, $scriptPath)
+    & $scriptPath -BaseUrl $baseUrl -TransactionsPerSecond $tps -DurationSeconds $duration
+} -ArgumentList $BaseUrl, $TransactionsPerSecond, $LoadDurationSeconds, $LoadGeneratorPath
 
 Start-Sleep -Seconds $InjectAfterSeconds
 
@@ -33,11 +35,11 @@ if ([string]::IsNullOrWhiteSpace($FaultScript) -eq $false) {
     }
 
     $faultJob = Start-Job -ScriptBlock {
-        param($script, $args)
-        if ([string]::IsNullOrWhiteSpace($args)) {
-            & $script
+        param($faultScriptPath, $faultArguments)
+        if ([string]::IsNullOrWhiteSpace($faultArguments)) {
+            & $faultScriptPath
         } else {
-            Invoke-Expression "$script $args"
+            Invoke-Expression "& `"$faultScriptPath`" $faultArguments"
         }
     } -ArgumentList $FaultScript, $FaultArgs
 
